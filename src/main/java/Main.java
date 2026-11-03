@@ -6,6 +6,7 @@ import com.openai.models.chat.completions.ChatCompletionCreateParams;
 import com.openai.core.JsonValue;
 import com.openai.models.FunctionDefinition;
 import com.openai.models.chat.completions.ChatCompletionTool;
+import com.openai.models.FunctionParameters;
 
 public class Main {
     public static void main(String[] args) {
@@ -40,6 +41,7 @@ public class Main {
                                 .function(FunctionDefinition.builder()
                                         .name("Read")
                                         .description("Read and return the contents of a file")
+                                        .parameters(FunctionParameters.builder().build())
                                         .build())
                                 .build())
                         .build()
