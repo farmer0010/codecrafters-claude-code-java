@@ -60,7 +60,12 @@ public class Main {
         // You can use print statements as follows for debugging, they'll be visible when running tests.
         System.err.println("Logs from your program will appear here!");
 
-        System.err.println(response.choices().get(0).message());
-        System.out.print(response.choices().get(0).message().content().orElse(""));
+        var message = response.choices().get(0).message();
+        System.err.println(message);
+        if (message.toolCalls().isPresent()) {
+            System.err.println("tool call detected");
+        } else {
+            System.out.print(message.content().orElse(""));
+        }
     }
 }
