@@ -63,7 +63,9 @@ public class Main {
         var message = response.choices().get(0).message();
         System.err.println(message);
         if (message.toolCalls().isPresent()) {
-            System.err.println("tool call detected");
+            var toolCall = message.toolCalls().get().get(0);
+            System.err.println(toolCall.function().name());
+            System.err.println(toolCall.function().arguments());
         } else {
             System.out.print(message.content().orElse(""));
         }
