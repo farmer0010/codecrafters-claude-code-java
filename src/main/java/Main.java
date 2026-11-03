@@ -10,6 +10,8 @@ import com.openai.models.FunctionParameters;
 import java.util.Map;
 import java.util.List;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 public class Main {
     public static void main(String[] args) throws Exception {
@@ -68,7 +70,8 @@ public class Main {
             System.err.println(toolCall.function().name());
             String arguments = toolCall.function().arguments();
             var node = new ObjectMapper().readTree(arguments);
-            System.err.println(node.get("file_path").asText());
+            String filePath = node.get("file_path").asText();
+            System.out.print(Files.readString(Path.of(filePath)));
         } else {
             System.out.print(message.content().orElse(""));
         }
