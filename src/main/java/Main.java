@@ -9,9 +9,10 @@ import com.openai.models.chat.completions.ChatCompletionTool;
 import com.openai.models.FunctionParameters;
 import java.util.Map;
 import java.util.List;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 public class Main {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         if (args.length < 2 || !"-p".equals(args[0])) {
             System.err.println("Usage: program -p <prompt>");
             System.exit(1);
@@ -65,7 +66,9 @@ public class Main {
         if (message.toolCalls().isPresent()) {
             var toolCall = message.toolCalls().get().get(0);
             System.err.println(toolCall.function().name());
-            System.err.println(toolCall.function().arguments());
+            String arguments = toolCall.function().arguments();
+            var node = new ObjectMapper().readTree(arguments);
+            System.err.println(node.get("file_path").asText());
         } else {
             System.out.print(message.content().orElse(""));
         }
