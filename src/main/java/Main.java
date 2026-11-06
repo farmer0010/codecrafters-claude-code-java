@@ -37,24 +37,23 @@ public class Main {
                 .baseUrl(baseUrl)
                 .build();
 
-        ChatCompletion response = client.chat().completions().create(
-                ChatCompletionCreateParams.builder()
-                        .model("anthropic/claude-haiku-4.5")
-                        .addUserMessage(prompt)
-                        .addTool(ChatCompletionTool.builder()
-                                .type(JsonValue.from("function"))
-                                .function(FunctionDefinition.builder()
-                                        .name("Read")
-                                        .description("Read and return the contents of a file")
-                                        .parameters(FunctionParameters.builder()
-                                                .putAdditionalProperty("type", JsonValue.from("object"))
-                                                .putAdditionalProperty("properties", JsonValue.from(Map.of("file_path", Map.of("type", "string", "description", "The path to the file to read"))))
-                                                .putAdditionalProperty("required", JsonValue.from(List.of("file_path")))
-                                                .build())
+        ChatCompletionCreateParams.Builder paramsBuilder = ChatCompletionCreateParams.builder()
+                .model("anthropic/claude-haiku-4.5")
+                .addUserMessage(prompt)
+                .addTool(ChatCompletionTool.builder()
+                        .type(JsonValue.from("function"))
+                        .function(FunctionDefinition.builder()
+                                .name("Read")
+                                .description("Read and return the contents of a file")
+                                .parameters(FunctionParameters.builder()
+                                        .putAdditionalProperty("type", JsonValue.from("object"))
+                                        .putAdditionalProperty("properties", JsonValue.from(Map.of("file_path", Map.of("type", "string", "description", "The path to the file to read"))))
+                                        .putAdditionalProperty("required", JsonValue.from(List.of("file_path")))
                                         .build())
                                 .build())
-                        .build()
-        );
+                        .build());
+
+        ChatCompletion response = client.chat().completions().create(paramsBuilder.build());
 
         if (response.choices().isEmpty()) {
             throw new RuntimeException("no choices in response");
