@@ -123,6 +123,17 @@ public class Main {
                 }
             }
             String body = String.join("\n", lines.subList(bodyStart, lines.size())).trim();
+            var m = java.util.regex.Pattern
+                    .compile("\\$ARGUMENTS\\[(\\d+)\\]|\\$ARGUMENTS|\\$(\\d+)")
+                    .matcher(body);
+            body = m.replaceAll(r -> {
+                String idx = r.group(1) != null ? r.group(1) : r.group(2);
+                if (idx == null) {
+                    return java.util.regex.Matcher.quoteReplacement(argsString);
+                }
+                int i = Integer.parseInt(idx);
+                return java.util.regex.Matcher.quoteReplacement(i < argv.length ? argv[i] : "");
+            });
             userContent = body;
         }
 
