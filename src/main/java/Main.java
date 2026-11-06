@@ -104,6 +104,20 @@ public class Main {
         if(prompt.startsWith("/")) {
             String skillName = prompt.substring(1).split("\\s+")[0];
             System.err.println("invoked skill: " + skillName);
+            List<String> lines = Files.readAllLines(Path.of(".claude/skills", skillName, "SKILL.md"));
+            int dashCount = 0;
+            int bodyStart = 0;
+            for (int i = 0; i < lines.size(); i++) {
+                if (lines.get(i).trim().equals("---")) {
+                    dashCount++;
+                    if (dashCount == 2) {
+                        bodyStart = i + 1;
+                        break;
+                    }
+                }
+            }
+            String body = String.join("\n", lines.subList(bodyStart, lines.size())).trim();
+            System.err.println("body: " + body);
         }
 
         paramsBuilder.addUserMessage(prompt);
