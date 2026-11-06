@@ -84,10 +84,18 @@ public class Main {
 
             if (message.toolCalls().isPresent()) {
                 var toolCall = message.toolCalls().get().get(0);
+                String name = toolCall.function().name();
                 String arguments = toolCall.function().arguments();
                 var node = new ObjectMapper().readTree(arguments);
-                String filePath = node.get("file_path").asText();
-                String result = Files.readString(Path.of(filePath));
+
+                String result;
+                if(name.equals("Read")){
+                    result = Files.readString(Path.of(node.get("file_path").asText()));
+                }
+                else{
+                    result = "unknown tool: " + name;
+                }
+
                 paramsBuilder.addMessage(ChatCompletionToolMessageParam.builder()
                         .toolCallId(toolCall.id())
                         .content(result)
