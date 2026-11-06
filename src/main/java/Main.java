@@ -53,6 +53,20 @@ public class Main {
                                         .build())
                                 .build())
                         .build());
+        paramsBuilder.addTool(ChatCompletionTool.builder()
+                .type(JsonValue.from("function"))
+                .function(FunctionDefinition.builder()
+                        .name("Write")
+                        .description("Write content to a file")
+                        .parameters(FunctionParameters.builder()
+                                .putAdditionalProperty("type", JsonValue.from("object"))
+                                .putAdditionalProperty("properties", JsonValue.from(Map.of(
+                                        "file_path", Map.of("type", "string", "description", "The path of the file to write to"),
+                                        "content", Map.of("type", "string", "description", "The content to write to the file"))))
+                                .putAdditionalProperty("required", JsonValue.from(List.of("file_path", "content")))
+                                .build())
+                        .build())
+                .build());
 
         // You can use print statements as follows for debugging, they'll be visible when running tests.
         System.err.println("Logs from your program will appear here!");
