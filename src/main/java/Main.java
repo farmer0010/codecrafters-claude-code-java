@@ -81,6 +81,7 @@ public class Main {
                         .build())
                 .build());
 
+        StringBuilder skills = new StringBuilder();
         Path skillsDir = Path.of(".claude/skills");
         if (Files.isDirectory(skillsDir)) {
             List<Path> skillDirs;
@@ -88,13 +89,17 @@ public class Main {
                 skillDirs = s.filter(Files::isDirectory).sorted().toList();
             }
             for (Path dir : skillDirs) {
+                String description = "";
                 for (String line : Files.readAllLines(dir.resolve("SKILL.md"))) {
-                    if (line.startsWith("name:") || line.startsWith("description:")) {
-                        System.err.println(dir.getFileName() + " -> " + line);
+                    if (line.startsWith("description:")) {
+                        description = line.substring("description:".length()).trim();
                     }
                 }
+                skills.append("- ").append(dir.getFileName()).append(": ").append(description).append("\n");
             }
         }
+        String skillsPrompt = "You have access to the following skills:\n\n" + skills;
+        System.err.println(skillsPrompt);
 
         // You can use print statements as follows for debugging, they'll be visible when running tests.
         System.err.println("Logs from your program will appear here!");
