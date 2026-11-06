@@ -63,6 +63,7 @@ public class Main {
         System.err.println("Logs from your program will appear here!");
 
         var message = response.choices().get(0).message();
+        paramsBuilder.addMessage(message);
         System.err.println(message);
         if (message.toolCalls().isPresent()) {
             var toolCall = message.toolCalls().get().get(0);
