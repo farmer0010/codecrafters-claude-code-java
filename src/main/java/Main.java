@@ -67,6 +67,19 @@ public class Main {
                                 .build())
                         .build())
                 .build());
+        paramsBuilder.addTool(ChatCompletionTool.builder()
+                .type(JsonValue.from("function"))
+                .function(FunctionDefinition.builder()
+                        .name("Bash")
+                        .description("Execute a shell command")
+                        .parameters(FunctionParameters.builder()
+                                .putAdditionalProperty("type", JsonValue.from("object"))
+                                .putAdditionalProperty("properties", JsonValue.from(Map.of(
+                                        "command", Map.of("type", "string", "description", "The command to execute"))))
+                                .putAdditionalProperty("required", JsonValue.from(List.of("command")))
+                                .build())
+                        .build())
+                .build());
 
         // You can use print statements as follows for debugging, they'll be visible when running tests.
         System.err.println("Logs from your program will appear here!");
@@ -97,7 +110,14 @@ public class Main {
                     Files.writeString(path, node.get("content").asText());
                     result = "Wrote to " + path;
                 }
-
+                else if(name.equals("Bash")){
+                    ProcessBuilder pb = new ProcessBuilder("bash", "-c", node.get("command").asText());
+                    pb.redirectErrorStream(true);
+                    Process process = pb.start();
+                    String output = new String(process.getInputStream().readAllBytes());
+                    int exitCode = process.waitFor();
+                    result = output + "exit code = " + exitCode;
+                }
                 else{
                     result = "unknown tool: " + name;
                 }
