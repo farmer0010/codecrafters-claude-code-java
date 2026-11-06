@@ -92,6 +92,12 @@ public class Main {
                 if(name.equals("Read")){
                     result = Files.readString(Path.of(node.get("file_path").asText()));
                 }
+                else if(name.equals("Write")){
+                    Path path = Path.of(node.get("file_path").asText());
+                    Files.writeString(path, node.get("content").asText());
+                    result = "Wrote to " + path;
+                }
+
                 else{
                     result = "unknown tool: " + name;
                 }
