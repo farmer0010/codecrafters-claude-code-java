@@ -105,6 +105,10 @@ public class Main {
         String userContent = prompt;
         if(prompt.startsWith("/")) {
             String skillName = prompt.substring(1).split("\\s+")[0];
+            String argsString = prompt.substring(1 + skillName.length()).trim();
+            String[] argv = argsString.isEmpty() ? new String[0] : argsString.split("\\S+");
+            System.err.println("args: " + argsString + " | count: " + argv.length);
+
             System.err.println("invoked skill: " + skillName);
             List<String> lines = Files.readAllLines(Path.of(".claude/skills", skillName, "SKILL.md"));
             int dashCount = 0;
