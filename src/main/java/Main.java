@@ -106,7 +106,7 @@ public class Main {
         if(prompt.startsWith("/")) {
             String skillName = prompt.substring(1).split("\\s+")[0];
             String argsString = prompt.substring(1 + skillName.length()).trim();
-            String[] argv = argsString.isEmpty() ? new String[0] : argsString.split("\\S+");
+            String[] argv = argsString.isEmpty() ? new String[0] : argsString.split("\\s+");
             System.err.println("args: " + argsString + " | count: " + argv.length);
 
             System.err.println("invoked skill: " + skillName);
