@@ -2,6 +2,7 @@ import com.openai.client.OpenAIClient;
 import com.openai.client.okhttp.OpenAIOkHttpClient;
 import com.openai.models.chat.completions.ChatCompletion;
 import com.openai.models.chat.completions.ChatCompletionCreateParams;
+import com.openai.models.chat.completions.ChatCompletionToolMessageParam;
 
 import com.openai.core.JsonValue;
 import com.openai.models.FunctionDefinition;
@@ -71,7 +72,12 @@ public class Main {
             String arguments = toolCall.function().arguments();
             var node = new ObjectMapper().readTree(arguments);
             String filePath = node.get("file_path").asText();
-            System.out.print(Files.readString(Path.of(filePath)));
+
+            String result = Files.readString(Path.of(filePath));
+            paramsBuilder.addMessage(ChatCompletionToolMessageParam.builder()
+                    .toolCallId(toolCall.id())
+                    .content(result)
+                    .build());
         } else {
             System.out.print(message.content().orElse(""));
         }
