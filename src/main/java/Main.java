@@ -101,6 +101,8 @@ public class Main {
         if(skills.length() > 0) {
             paramsBuilder.addSystemMessage(skillsPrompt);
         }
+
+        String userContent = prompt;
         if(prompt.startsWith("/")) {
             String skillName = prompt.substring(1).split("\\s+")[0];
             System.err.println("invoked skill: " + skillName);
@@ -117,10 +119,10 @@ public class Main {
                 }
             }
             String body = String.join("\n", lines.subList(bodyStart, lines.size())).trim();
-            System.err.println("body: " + body);
+            userContent = body;
         }
 
-        paramsBuilder.addUserMessage(prompt);
+        paramsBuilder.addUserMessage(userContent);
 
         // You can use print statements as follows for debugging, they'll be visible when running tests.
         System.err.println("Logs from your program will appear here!");
