@@ -82,10 +82,17 @@ public class Main {
                 .build());
 
         Path skillsDir = Path.of(".claude/skills");
-        if(Files.isDirectory(skillsDir)) {
-            try(var dirs = Files.list(skillsDir)) {
-                dirs.filter(Files::isDirectory)
-                        .forEach(d -> System.err.println("skill folder: " + d.getFileName()));
+        if (Files.isDirectory(skillsDir)) {
+            List<Path> skillDirs;
+            try (var s = Files.list(skillsDir)) {
+                skillDirs = s.filter(Files::isDirectory).sorted().toList();
+            }
+            for (Path dir : skillDirs) {
+                for (String line : Files.readAllLines(dir.resolve("SKILL.md"))) {
+                    if (line.startsWith("name:") || line.startsWith("description:")) {
+                        System.err.println(dir.getFileName() + " -> " + line);
+                    }
+                }
             }
         }
 
