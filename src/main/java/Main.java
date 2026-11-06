@@ -63,23 +63,33 @@ public class Main {
         // You can use print statements as follows for debugging, they'll be visible when running tests.
         System.err.println("Logs from your program will appear here!");
 
-        var message = response.choices().get(0).message();
-        paramsBuilder.addMessage(message);
-        System.err.println(message);
-        if (message.toolCalls().isPresent()) {
-            var toolCall = message.toolCalls().get().get(0);
-            System.err.println(toolCall.function().name());
-            String arguments = toolCall.function().arguments();
-            var node = new ObjectMapper().readTree(arguments);
-            String filePath = node.get("file_path").asText();
+        System.err.println("Logs from your program will appear here!");
 
-            String result = Files.readString(Path.of(filePath));
-            paramsBuilder.addMessage(ChatCompletionToolMessageParam.builder()
-                    .toolCallId(toolCall.id())
-                    .content(result)
-                    .build());
-        } else {
-            System.out.print(message.content().orElse(""));
+        for (int i = 0; i < 10; i++) {
+            ChatCompletion response = client.chat().completions().create(paramsBuilder.build());
+
+            if (response.choices().isEmpty()) {
+                throw new RuntimeException("no choices in response");
+            }
+
+            var message = response.choices().get(0).message();
+            System.err.println(message);
+            paramsBuilder.addMessage(message);
+
+            if (message.toolCalls().isPresent()) {
+                var toolCall = message.toolCalls().get().get(0);
+                String arguments = toolCall.function().arguments();
+                var node = new ObjectMapper().readTree(arguments);
+                String filePath = node.get("file_path").asText();
+                String result = Files.readString(Path.of(filePath));
+                paramsBuilder.addMessage(ChatCompletionToolMessageParam.builder()
+                        .toolCallId(toolCall.id())
+                        .content(result)
+                        .build());
+            } else {
+                System.out.print(message.content().orElse(""));
+                break;
+            }
         }
     }
 }
