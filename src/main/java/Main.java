@@ -80,6 +80,20 @@ public class Main {
                                 .build())
                         .build())
                 .build());
+        paramsBuilder.addTool(ChatCompletionTool.builder()
+                .type(JsonValue.from("function"))
+                .function(FunctionDefinition.builder()
+                        .name("Skill")
+                        .description("Load a skill's instructions into the conversation")
+                        .parameters(FunctionParameters.builder()
+                                .putAdditionalProperty("type", JsonValue.from("object"))
+                                .putAdditionalProperty("properties", JsonValue.from(Map.of(
+                                        "name", Map.of("type", "string", "description", "The name of the skill to use"),
+                                        "args", Map.of("type", "string", "description", "Optional arguments for the skill"))))
+                                .putAdditionalProperty("required", JsonValue.from(List.of("name")))
+                                .build())
+                        .build())
+                .build());
 
         StringBuilder skills = new StringBuilder();
         Path skillsDir = Path.of(".claude/skills");
@@ -98,32 +112,34 @@ public class Main {
                 skills.append("- ").append(dir.getFileName()).append(": ").append(description).append("\n");
             }
         }
-        String skillsPrompt = "You have access to the following skills:\n\n" + skills;
+        String skillsPrompt = "You have access to the following skills:\n\n" + skills
+                + "\nIf a skill matches the user's request, call the Skill tool with its name\n"
+                + "and follow the instructions it returns.";
         if(skills.length() > 0) {
             paramsBuilder.addSystemMessage(skillsPrompt);
         }
 
-        List<String> userMessages = new ArrayList<>();          // (1)
+        List<String> userMessages = new ArrayList<>();
         if (prompt.startsWith("/")) {
-            String[] words = prompt.trim().split("\\s+");                  // (2)
+            String[] words = prompt.trim().split("\\s+");
             List<String> skillNames = new ArrayList<>();
             int k = 0;
-            while (k < words.length) {                                    // (3)
+            while (k < words.length) {
                 String w = words[k];
                 if (w.startsWith("/")
                         && Files.exists(Path.of(".claude/skills", w.substring(1), "SKILL.md"))) {
                     skillNames.add(w.substring(1));
                     k++;
                 } else {
-                    break;                                                // (4)
+                    break;
                 }
             }
             String argsString = String.join(" ",
-                    java.util.Arrays.copyOfRange(words, k, words.length)); // (5)
+                    java.util.Arrays.copyOfRange(words, k, words.length));
             String[] argv = argsString.isEmpty() ? new String[0] : argsString.split("\\s+");
             System.err.println("skills: " + skillNames + " | args: " + argsString);
 
-            for (String skillName : skillNames) {                         // (6)
+            for (String skillName : skillNames) {
                 List<String> lines = Files.readAllLines(Path.of(".claude/skills", skillName, "SKILL.md"));
                 int dashCount = 0;
                 int bodyStart = 0;
@@ -148,17 +164,18 @@ public class Main {
                     int n = Integer.parseInt(idx);
                     return java.util.regex.Matcher.quoteReplacement(n < argv.length ? argv[n] : "");
                 });
-                userMessages.add(body);                                   // (7)
+                String header = "Skill: " + skillName + " (located at .claude/skills/" + skillName + ")\n"
+                        + "Paths in the instructions below are relative to that folder.\n\n";
+                userMessages.add(header + body);
             }
         }
-        if (userMessages.isEmpty()) {                                     // (8)
+        if (userMessages.isEmpty()) {
             userMessages.add(prompt);
         }
         for (String msg : userMessages) {
-            paramsBuilder.addUserMessage(msg);                            // (9)
+            paramsBuilder.addUserMessage(msg);
         }
 
-        // You can use print statements as follows for debugging, they'll be visible when running tests.
         System.err.println("Logs from your program will appear here!");
 
         for (int i = 0; i < 10; i++) {
@@ -194,6 +211,30 @@ public class Main {
                     String output = new String(process.getInputStream().readAllBytes());
                     int exitCode = process.waitFor();
                     result = output + "exit code = " + exitCode;
+                }
+                else if(name.equals("Skill")){
+                    String skillName = node.get("name").asText();                       // (1)
+                    Path skillFile = Path.of(".claude/skills", skillName, "SKILL.md");
+                    if (!Files.exists(skillFile)) {                                     // (2)
+                        result = "unknown skill: " + skillName;
+                    } else {
+                        List<String> lines = Files.readAllLines(skillFile);            // (3)
+                        int dashCount = 0;
+                        int bodyStart = 0;
+                        for (int j = 0; j < lines.size(); j++) {
+                            if (lines.get(j).trim().equals("---")) {
+                                dashCount++;
+                                if (dashCount == 2) {
+                                    bodyStart = j + 1;
+                                    break;
+                                }
+                            }
+                        }
+                        String body = String.join("\n", lines.subList(bodyStart, lines.size())).trim();
+                        result = "Skill: " + skillName + " (located at .claude/skills/" + skillName + ")\n"   // (4)
+                                + "Paths in the instructions below are relative to that folder.\n\n"
+                                + body;
+                    }
                 }
                 else{
                     result = "unknown tool: " + name;
