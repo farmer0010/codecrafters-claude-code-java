@@ -182,9 +182,24 @@ public class Main {
                             }
                         }
                         String body = String.join("\n", lines.subList(bodyStart, lines.size())).trim();
-                        result = "Skill: " + skillName + " (located at .claude/skills/" + skillName + ")\n"   // (4)
-                                + "Paths in the instructions below are relative to that folder.\n\n"
-                                + body;
+                        String header = "Skill: " + skillName + " (located at .claude/skills/" + skillName + ")\n"
+                                + "Paths in the instructions below are relative to that folder.\n\n";
+
+                        boolean fork = false;
+                        for (String line : lines.subList(0, bodyStart)) {
+                            if (line.trim().equals("context: fork")) {
+                                fork = true;
+                            }
+                        }
+
+                        if (fork) {
+                            ChatCompletionCreateParams.Builder sub = newBuilder();
+                            sub.addUserMessage(header + body);
+                            String subAnswer = runAgent(client, sub);
+                            result = "Skill " + skillName + " ran in a separate context and returned: " + subAnswer;  // (5)
+                        } else {
+                            result = header + body;
+                        }
                     }
                 }
                 else{
