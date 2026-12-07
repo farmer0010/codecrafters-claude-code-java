@@ -39,61 +39,8 @@ public class Main {
                 .baseUrl(baseUrl)
                 .build();
 
-        ChatCompletionCreateParams.Builder paramsBuilder = ChatCompletionCreateParams.builder()
-                .model("anthropic/claude-haiku-4.5")
-                .addTool(ChatCompletionTool.builder()
-                        .type(JsonValue.from("function"))
-                        .function(FunctionDefinition.builder()
-                                .name("Read")
-                                .description("Read and return the contents of a file")
-                                .parameters(FunctionParameters.builder()
-                                        .putAdditionalProperty("type", JsonValue.from("object"))
-                                        .putAdditionalProperty("properties", JsonValue.from(Map.of("file_path", Map.of("type", "string", "description", "The path to the file to read"))))
-                                        .putAdditionalProperty("required", JsonValue.from(List.of("file_path")))
-                                        .build())
-                                .build())
-                        .build());
-        paramsBuilder.addTool(ChatCompletionTool.builder()
-                .type(JsonValue.from("function"))
-                .function(FunctionDefinition.builder()
-                        .name("Write")
-                        .description("Write content to a file")
-                        .parameters(FunctionParameters.builder()
-                                .putAdditionalProperty("type", JsonValue.from("object"))
-                                .putAdditionalProperty("properties", JsonValue.from(Map.of(
-                                        "file_path", Map.of("type", "string", "description", "The path of the file to write to"),
-                                        "content", Map.of("type", "string", "description", "The content to write to the file"))))
-                                .putAdditionalProperty("required", JsonValue.from(List.of("file_path", "content")))
-                                .build())
-                        .build())
-                .build());
-        paramsBuilder.addTool(ChatCompletionTool.builder()
-                .type(JsonValue.from("function"))
-                .function(FunctionDefinition.builder()
-                        .name("Bash")
-                        .description("Execute a shell command")
-                        .parameters(FunctionParameters.builder()
-                                .putAdditionalProperty("type", JsonValue.from("object"))
-                                .putAdditionalProperty("properties", JsonValue.from(Map.of(
-                                        "command", Map.of("type", "string", "description", "The command to execute"))))
-                                .putAdditionalProperty("required", JsonValue.from(List.of("command")))
-                                .build())
-                        .build())
-                .build());
-        paramsBuilder.addTool(ChatCompletionTool.builder()
-                .type(JsonValue.from("function"))
-                .function(FunctionDefinition.builder()
-                        .name("Skill")
-                        .description("Load a skill's instructions into the conversation")
-                        .parameters(FunctionParameters.builder()
-                                .putAdditionalProperty("type", JsonValue.from("object"))
-                                .putAdditionalProperty("properties", JsonValue.from(Map.of(
-                                        "name", Map.of("type", "string", "description", "The name of the skill to use"),
-                                        "args", Map.of("type", "string", "description", "Optional arguments for the skill"))))
-                                .putAdditionalProperty("required", JsonValue.from(List.of("name")))
-                                .build())
-                        .build())
-                .build());
+        ChatCompletionCreateParams.Builder paramsBuilder = newBuilder();
+
 
         StringBuilder skills = new StringBuilder();
         Path skillsDir = Path.of(".claude/skills");
@@ -177,7 +124,11 @@ public class Main {
         }
 
         System.err.println("Logs from your program will appear here!");
+        String answer = runAgent(client, paramsBuilder);
+        System.out.print(answer);
+    }
 
+    static String runAgent(OpenAIClient client, ChatCompletionCreateParams.Builder paramsBuilder) throws Exception {
         for (int i = 0; i < 10; i++) {
             ChatCompletion response = client.chat().completions().create(paramsBuilder.build());
 
@@ -245,9 +196,69 @@ public class Main {
                         .content(result)
                         .build());
             } else {
-                System.out.print(message.content().orElse(""));
-                break;
+                return message.content().orElse("");
             }
         }
+        return "";
+    }
+
+    static ChatCompletionCreateParams.Builder newBuilder() {
+        ChatCompletionCreateParams.Builder b = ChatCompletionCreateParams.builder()
+                .model("anthropic/claude-haiku-4.5");
+        b.addTool(ChatCompletionTool.builder()
+                .type(JsonValue.from("function"))
+                .function(FunctionDefinition.builder()
+                        .name("Read")
+                        .description("Read and return the contents of a file")
+                        .parameters(FunctionParameters.builder()
+                                .putAdditionalProperty("type", JsonValue.from("object"))
+                                .putAdditionalProperty("properties", JsonValue.from(Map.of(
+                                        "file_path", Map.of("type", "string", "description", "The path to the file to read"))))
+                                .putAdditionalProperty("required", JsonValue.from(List.of("file_path")))
+                                .build())
+                        .build())
+                .build());
+        b.addTool(ChatCompletionTool.builder()
+                .type(JsonValue.from("function"))
+                .function(FunctionDefinition.builder()
+                        .name("Write")
+                        .description("Write content to a file")
+                        .parameters(FunctionParameters.builder()
+                                .putAdditionalProperty("type", JsonValue.from("object"))
+                                .putAdditionalProperty("properties", JsonValue.from(Map.of(
+                                        "file_path", Map.of("type", "string", "description", "The path of the file to write to"),
+                                        "content", Map.of("type", "string", "description", "The content to write to the file"))))
+                                .putAdditionalProperty("required", JsonValue.from(List.of("file_path", "content")))
+                                .build())
+                        .build())
+                .build());
+        b.addTool(ChatCompletionTool.builder()
+                .type(JsonValue.from("function"))
+                .function(FunctionDefinition.builder()
+                        .name("Bash")
+                        .description("Execute a shell command")
+                        .parameters(FunctionParameters.builder()
+                                .putAdditionalProperty("type", JsonValue.from("object"))
+                                .putAdditionalProperty("properties", JsonValue.from(Map.of(
+                                        "command", Map.of("type", "string", "description", "The command to execute"))))
+                                .putAdditionalProperty("required", JsonValue.from(List.of("command")))
+                                .build())
+                        .build())
+                .build());
+        b.addTool(ChatCompletionTool.builder()
+                .type(JsonValue.from("function"))
+                .function(FunctionDefinition.builder()
+                        .name("Skill")
+                        .description("Load a skill's instructions into the conversation")
+                        .parameters(FunctionParameters.builder()
+                                .putAdditionalProperty("type", JsonValue.from("object"))
+                                .putAdditionalProperty("properties", JsonValue.from(Map.of(
+                                        "name", Map.of("type", "string", "description", "The name of the skill to use"),
+                                        "args", Map.of("type", "string", "description", "Optional arguments for the skill"))))
+                                .putAdditionalProperty("required", JsonValue.from(List.of("name")))
+                                .build())
+                        .build())
+                .build());
+        return b;
     }
 }
