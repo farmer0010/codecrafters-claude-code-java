@@ -10,6 +10,7 @@ import com.openai.models.chat.completions.ChatCompletionTool;
 import com.openai.models.FunctionParameters;
 import java.util.Map;
 import java.util.List;
+import java.util.ArrayList;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -102,42 +103,60 @@ public class Main {
             paramsBuilder.addSystemMessage(skillsPrompt);
         }
 
-        String userContent = prompt;
-        if(prompt.startsWith("/")) {
-            String skillName = prompt.substring(1).split("\\s+")[0];
-            String argsString = prompt.substring(1 + skillName.length()).trim();
-            String[] argv = argsString.isEmpty() ? new String[0] : argsString.split("\\s+");
-            System.err.println("args: " + argsString + " | count: " + argv.length);
-
-            System.err.println("invoked skill: " + skillName);
-            List<String> lines = Files.readAllLines(Path.of(".claude/skills", skillName, "SKILL.md"));
-            int dashCount = 0;
-            int bodyStart = 0;
-            for (int i = 0; i < lines.size(); i++) {
-                if (lines.get(i).trim().equals("---")) {
-                    dashCount++;
-                    if (dashCount == 2) {
-                        bodyStart = i + 1;
-                        break;
-                    }
+        List<String> userMessages = new ArrayList<>();          // (1)
+        if (prompt.startsWith("/")) {
+            String[] words = prompt.trim().split("\\s+");                  // (2)
+            List<String> skillNames = new ArrayList<>();
+            int k = 0;
+            while (k < words.length) {                                    // (3)
+                String w = words[k];
+                if (w.startsWith("/")
+                        && Files.exists(Path.of(".claude/skills", w.substring(1), "SKILL.md"))) {
+                    skillNames.add(w.substring(1));
+                    k++;
+                } else {
+                    break;                                                // (4)
                 }
             }
-            String body = String.join("\n", lines.subList(bodyStart, lines.size())).trim();
-            var m = java.util.regex.Pattern
-                    .compile("\\$ARGUMENTS\\[(\\d+)\\]|\\$ARGUMENTS|\\$(\\d+)")
-                    .matcher(body);
-            body = m.replaceAll(r -> {
-                String idx = r.group(1) != null ? r.group(1) : r.group(2);
-                if (idx == null) {
-                    return java.util.regex.Matcher.quoteReplacement(argsString);
-                }
-                int i = Integer.parseInt(idx);
-                return java.util.regex.Matcher.quoteReplacement(i < argv.length ? argv[i] : "");
-            });
-            userContent = body;
-        }
+            String argsString = String.join(" ",
+                    java.util.Arrays.copyOfRange(words, k, words.length)); // (5)
+            String[] argv = argsString.isEmpty() ? new String[0] : argsString.split("\\s+");
+            System.err.println("skills: " + skillNames + " | args: " + argsString);
 
-        paramsBuilder.addUserMessage(userContent);
+            for (String skillName : skillNames) {                         // (6)
+                List<String> lines = Files.readAllLines(Path.of(".claude/skills", skillName, "SKILL.md"));
+                int dashCount = 0;
+                int bodyStart = 0;
+                for (int i = 0; i < lines.size(); i++) {
+                    if (lines.get(i).trim().equals("---")) {
+                        dashCount++;
+                        if (dashCount == 2) {
+                            bodyStart = i + 1;
+                            break;
+                        }
+                    }
+                }
+                String body = String.join("\n", lines.subList(bodyStart, lines.size())).trim();
+                var m = java.util.regex.Pattern
+                        .compile("\\$ARGUMENTS\\[(\\d+)\\]|\\$ARGUMENTS|\\$(\\d+)")
+                        .matcher(body);
+                body = m.replaceAll(r -> {
+                    String idx = r.group(1) != null ? r.group(1) : r.group(2);
+                    if (idx == null) {
+                        return java.util.regex.Matcher.quoteReplacement(argsString);
+                    }
+                    int n = Integer.parseInt(idx);
+                    return java.util.regex.Matcher.quoteReplacement(n < argv.length ? argv[n] : "");
+                });
+                userMessages.add(body);                                   // (7)
+            }
+        }
+        if (userMessages.isEmpty()) {                                     // (8)
+            userMessages.add(prompt);
+        }
+        for (String msg : userMessages) {
+            paramsBuilder.addUserMessage(msg);                            // (9)
+        }
 
         // You can use print statements as follows for debugging, they'll be visible when running tests.
         System.err.println("Logs from your program will appear here!");
