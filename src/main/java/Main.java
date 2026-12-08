@@ -40,7 +40,7 @@ public class Main {
                 .build();
 
         LSPClient lsp = LSPClient.fromEnvironment();
-        if(lsp != null) {
+        if (lsp != null) {
             System.err.println("LSP client connected");
         }
 
