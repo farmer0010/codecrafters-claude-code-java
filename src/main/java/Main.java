@@ -42,7 +42,8 @@ public class Main {
 
         if(System.getenv("CODECRAFTERS_LSP_URL") != null) {
             lsp = new LSPClient();
-            lsp.call("configuration", "{}");
+            String config = lsp.call("configuration", "{}");
+            System.err.println("config: " + config);
             System.err.println("LSP client connected");
         }
 
@@ -171,12 +172,12 @@ public class Main {
                     result = output + "exit code = " + exitCode;
                 }
                 else if(name.equals("Skill")){
-                    String skillName = node.get("name").asText();                       // (1)
+                    String skillName = node.get("name").asText();
                     Path skillFile = Path.of(".claude/skills", skillName, "SKILL.md");
-                    if (!Files.exists(skillFile)) {                                     // (2)
+                    if (!Files.exists(skillFile)) {
                         result = "unknown skill: " + skillName;
                     } else {
-                        List<String> lines = Files.readAllLines(skillFile);            // (3)
+                        List<String> lines = Files.readAllLines(skillFile);
                         int dashCount = 0;
                         int bodyStart = 0;
                         for (int j = 0; j < lines.size(); j++) {
@@ -203,7 +204,7 @@ public class Main {
                             ChatCompletionCreateParams.Builder sub = newBuilder();
                             sub.addUserMessage(header + body);
                             String subAnswer = runAgent(client, sub);
-                            result = "Skill " + skillName + " ran in a separate context and returned: " + subAnswer;  // (5)
+                            result = "Skill " + skillName + " ran in a separate context and returned: " + subAnswer;
                         } else {
                             result = header + body;
                         }
@@ -282,7 +283,7 @@ public class Main {
                                 .build())
                         .build())
                 .build());
-        if (lsp != null) {                                                       // (1)
+        if (lsp != null) {
             b.addTool(ChatCompletionTool.builder()
                     .type(JsonValue.from("function"))
                     .function(FunctionDefinition.builder()
@@ -293,12 +294,12 @@ public class Main {
                                     .putAdditionalProperty("properties", JsonValue.from(Map.of(
                                             "operation", Map.of(
                                                     "type", "string",
-                                                    "enum", List.of("goToDefinition")),         // (2)
+                                                    "enum", List.of("goToDefinition")),
                                             "filePath", Map.of(
                                                     "type", "string",
                                                     "description", "Absolute path, or a path relative to the agent's current working directory."),
                                             "line", Map.of(
-                                                    "type", "integer",                          // (3)
+                                                    "type", "integer",
                                                     "minimum", 1,
                                                     "description", "1-based line number of the symbol."),
                                             "character", Map.of(
