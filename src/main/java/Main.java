@@ -15,10 +15,14 @@ import java.util.ArrayList;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.net.URI;
+import java.util.Set;
+import java.util.HashSet;
 
 public class Main {
     static LSPClient lsp = null;
     static JsonNode lspConfig = null;
+    static Set<String> openedUris = new HashSet<>();
     public static void main(String[] args) throws Exception {
         if (args.length < 2 || !"-p".equals(args[0])) {
             System.err.println("Usage: program -p <prompt>");
@@ -212,7 +216,7 @@ public class Main {
                         }
                     }
                 } else if (name.equals("LSP")) {
-                    result = "LSP is not implemented yet";
+                    result = goToDefinition(node);
                 } else{
                     result = "unknown tool: " + name;
                 }
@@ -226,6 +230,54 @@ public class Main {
             }
         }
         return "";
+    }
+
+    static String goToDefinition(JsonNode args) throws Exception{
+        ObjectMapper mapper = new ObjectMapper();
+
+        String filePath = args.get("filePath").asText();                       // (1)
+        int line = args.get("line").asInt();
+        int character = args.get("character").asInt();
+
+        Path absPath = Path.of(filePath).toAbsolutePath().normalize();
+        String uri = absPath.toUri().toString();
+
+        if(openedUris.contains(uri)){
+            String fileName = absPath.getFileName().toString();
+            String ext =  fileName.substring(fileName.lastIndexOf('.'));
+            String languageId = lspConfig.get("extensionToLanguage").get(ext).asText();
+
+            var open = mapper.createObjectNode();                              // (4)
+            open.put("method", "textDocument/didOpen");
+            var doc = open.putObject("params").putObject("textDocument");
+            doc.put("uri", uri);
+            doc.put("languageId", languageId);
+            doc.put("version", 1);
+            doc.put("text", Files.readString(absPath));
+
+            lsp.call("notify", mapper.writeValueAsString(open));
+            openedUris.add(uri);
+        }
+        var req = mapper.createObjectNode();
+        req.put("method", "textDocument/definition");
+        var params = req.putObject("params");
+        params.putObject("textDocument").put("uri", uri);
+        var pos = params.putObject("position");
+        pos.put("line", line - 1);
+        pos.put("character", character - 1);
+
+        String response = lsp.call("request", mapper.writeValueAsString(req));
+        System.err.println("definition response: " + response);
+
+        JsonNode def = mapper.readTree(response);
+        String defUri = def.get("uri").asText();
+        int defLine = def.get("range").get("start").get("line").asInt();
+        int defChar = def.get("range").get("start").get("character").asInt();
+
+        Path defPath = Path.of(URI.create(defUri));
+        Path relPath = Path.of("").toAbsolutePath().relativize(defPath);
+
+        return "Defined in " + relPath + ":" + (defLine + 1) + ":" + (defChar + 1);
     }
 
     static ChatCompletionCreateParams.Builder newBuilder() {
