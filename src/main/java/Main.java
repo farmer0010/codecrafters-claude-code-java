@@ -3,26 +3,32 @@ import com.openai.client.okhttp.OpenAIOkHttpClient;
 import com.openai.models.chat.completions.ChatCompletion;
 import com.openai.models.chat.completions.ChatCompletionCreateParams;
 import com.openai.models.chat.completions.ChatCompletionToolMessageParam;
-
-import com.openai.core.JsonValue;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.openai.models.FunctionDefinition;
 import com.openai.models.chat.completions.ChatCompletionTool;
+import com.openai.models.FunctionDefinition;
 import com.openai.models.FunctionParameters;
-import java.util.Map;
-import java.util.List;
-import java.util.ArrayList;
+import com.openai.core.JsonValue;
+
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.net.URI;
-import java.util.Set;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class Main {
     static LSPClient lsp = null;
     static JsonNode lspConfig = null;
     static Set<String> openedUris = new HashSet<>();
+
     public static void main(String[] args) throws Exception {
         if (args.length < 2 || !"-p".equals(args[0])) {
             System.err.println("Usage: program -p <prompt>");
@@ -46,7 +52,7 @@ public class Main {
                 .baseUrl(baseUrl)
                 .build();
 
-        if(System.getenv("CODECRAFTERS_LSP_URL") != null) {
+        if (System.getenv("CODECRAFTERS_LSP_URL") != null) {
             lsp = new LSPClient();
             String config = lsp.call("configuration", "{}");
             lspConfig = new ObjectMapper().readTree(config);
@@ -54,7 +60,6 @@ public class Main {
         }
 
         ChatCompletionCreateParams.Builder paramsBuilder = newBuilder();
-
 
         StringBuilder skills = new StringBuilder();
         Path skillsDir = Path.of(".claude/skills");
@@ -76,7 +81,7 @@ public class Main {
         String skillsPrompt = "You have access to the following skills:\n\n" + skills
                 + "\nIf a skill matches the user's request, call the Skill tool with its name\n"
                 + "and follow the instructions it returns.";
-        if(skills.length() > 0) {
+        if (skills.length() > 0) {
             paramsBuilder.addSystemMessage(skillsPrompt);
         }
 
@@ -95,8 +100,7 @@ public class Main {
                     break;
                 }
             }
-            String argsString = String.join(" ",
-                    java.util.Arrays.copyOfRange(words, k, words.length));
+            String argsString = String.join(" ", Arrays.copyOfRange(words, k, words.length));
             String[] argv = argsString.isEmpty() ? new String[0] : argsString.split("\\s+");
             System.err.println("skills: " + skillNames + " | args: " + argsString);
 
@@ -114,16 +118,16 @@ public class Main {
                     }
                 }
                 String body = String.join("\n", lines.subList(bodyStart, lines.size())).trim();
-                var m = java.util.regex.Pattern
+                Matcher m = Pattern
                         .compile("\\$ARGUMENTS\\[(\\d+)\\]|\\$ARGUMENTS|\\$(\\d+)")
                         .matcher(body);
                 body = m.replaceAll(r -> {
                     String idx = r.group(1) != null ? r.group(1) : r.group(2);
                     if (idx == null) {
-                        return java.util.regex.Matcher.quoteReplacement(argsString);
+                        return Matcher.quoteReplacement(argsString);
                     }
                     int n = Integer.parseInt(idx);
-                    return java.util.regex.Matcher.quoteReplacement(n < argv.length ? argv[n] : "");
+                    return Matcher.quoteReplacement(n < argv.length ? argv[n] : "");
                 });
                 String header = "Skill: " + skillName + " (located at .claude/skills/" + skillName + ")\n"
                         + "Paths in the instructions below are relative to that folder.\n\n";
@@ -158,26 +162,23 @@ public class Main {
                 var toolCall = message.toolCalls().get().get(0);
                 String name = toolCall.function().name();
                 String arguments = toolCall.function().arguments();
-                var node = new ObjectMapper().readTree(arguments);
+                JsonNode node = new ObjectMapper().readTree(arguments);
 
                 String result;
-                if(name.equals("Read")){
+                if (name.equals("Read")) {
                     result = Files.readString(Path.of(node.get("file_path").asText()));
-                }
-                else if(name.equals("Write")){
+                } else if (name.equals("Write")) {
                     Path path = Path.of(node.get("file_path").asText());
                     Files.writeString(path, node.get("content").asText());
                     result = "Wrote to " + path;
-                }
-                else if(name.equals("Bash")){
+                } else if (name.equals("Bash")) {
                     ProcessBuilder pb = new ProcessBuilder("bash", "-c", node.get("command").asText());
                     pb.redirectErrorStream(true);
                     Process process = pb.start();
                     String output = new String(process.getInputStream().readAllBytes());
                     int exitCode = process.waitFor();
                     result = output + "exit code = " + exitCode;
-                }
-                else if(name.equals("Skill")){
+                } else if (name.equals("Skill")) {
                     String skillName = node.get("name").asText();
                     Path skillFile = Path.of(".claude/skills", skillName, "SKILL.md");
                     if (!Files.exists(skillFile)) {
@@ -216,8 +217,8 @@ public class Main {
                         }
                     }
                 } else if (name.equals("LSP")) {
-                    result = goToDefinition(node);
-                } else{
+                    result = lspTool(node);
+                } else {
                     result = "unknown tool: " + name;
                 }
 
@@ -232,22 +233,15 @@ public class Main {
         return "";
     }
 
-    static String goToDefinition(JsonNode args) throws Exception{
-        ObjectMapper mapper = new ObjectMapper();
-
-        String filePath = args.get("filePath").asText();                       // (1)
-        int line = args.get("line").asInt();
-        int character = args.get("character").asInt();
-
-        Path absPath = Path.of(filePath).toAbsolutePath().normalize();
+    static String openDocument(Path absPath) throws Exception {
         String uri = absPath.toUri().toString();
-
-        if(!openedUris.contains(uri)){
+        if (!openedUris.contains(uri)) {
+            ObjectMapper mapper = new ObjectMapper();
             String fileName = absPath.getFileName().toString();
-            String ext =  fileName.substring(fileName.lastIndexOf('.'));
+            String ext = fileName.substring(fileName.lastIndexOf('.'));
             String languageId = lspConfig.get("extensionToLanguage").get(ext).asText();
 
-            var open = mapper.createObjectNode();                              // (4)
+            var open = mapper.createObjectNode();
             open.put("method", "textDocument/didOpen");
             var doc = open.putObject("params").putObject("textDocument");
             doc.put("uri", uri);
@@ -258,26 +252,68 @@ public class Main {
             lsp.call("notify", mapper.writeValueAsString(open));
             openedUris.add(uri);
         }
+        return uri;
+    }
+
+    static String relPath(String uri) {
+        return Path.of("").toAbsolutePath().relativize(Path.of(URI.create(uri))).toString();
+    }
+
+    static String lspTool(JsonNode args) throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        String operation = args.get("operation").asText();
+        Path absPath = Path.of(args.get("filePath").asText()).toAbsolutePath().normalize();
+        int line = args.get("line").asInt();
+        int character = args.get("character").asInt();
+
+        String uri = openDocument(absPath);
+
         var req = mapper.createObjectNode();
-        req.put("method", "textDocument/definition");
         var params = req.putObject("params");
         params.putObject("textDocument").put("uri", uri);
         var pos = params.putObject("position");
         pos.put("line", line - 1);
         pos.put("character", character - 1);
 
+        if (operation.equals("findReferences")) {
+            req.put("method", "textDocument/references");
+            params.putObject("context").put("includeDeclaration", true);
+
+            String response = lsp.call("request", mapper.writeValueAsString(req));
+            System.err.println("references response: " + response);
+            JsonNode arr = mapper.readTree(response);
+
+            if (arr.size() == 0) {
+                return "No references found";
+            }
+
+            Map<String, List<String>> byFile = new LinkedHashMap<>();
+            for (JsonNode loc : arr) {
+                String file = relPath(loc.get("uri").asText());
+                int l = loc.get("range").get("start").get("line").asInt() + 1;
+                int c = loc.get("range").get("start").get("character").asInt() + 1;
+                byFile.computeIfAbsent(file, key -> new ArrayList<>()).add("Line " + l + ":" + c);
+            }
+
+            StringBuilder sb = new StringBuilder();
+            sb.append("Found ").append(arr.size()).append(" references across ")
+                    .append(byFile.size()).append(" files:\n");
+            for (var entry : byFile.entrySet()) {
+                sb.append("\n").append(entry.getKey()).append(":\n");
+                for (String loc : entry.getValue()) {
+                    sb.append("  ").append(loc).append("\n");
+                }
+            }
+            return sb.toString();
+        }
+
+        req.put("method", "textDocument/definition");
         String response = lsp.call("request", mapper.writeValueAsString(req));
         System.err.println("definition response: " + response);
-
         JsonNode def = mapper.readTree(response);
-        String defUri = def.get("uri").asText();
-        int defLine = def.get("range").get("start").get("line").asInt();
-        int defChar = def.get("range").get("start").get("character").asInt();
-
-        Path defPath = Path.of(URI.create(defUri));
-        Path relPath = Path.of("").toAbsolutePath().relativize(defPath);
-
-        return "Defined in " + relPath + ":" + (defLine + 1) + ":" + (defChar + 1);
+        int defLine = def.get("range").get("start").get("line").asInt() + 1;
+        int defChar = def.get("range").get("start").get("character").asInt() + 1;
+        return "Defined in " + relPath(def.get("uri").asText()) + ":" + defLine + ":" + defChar;
     }
 
     static ChatCompletionCreateParams.Builder newBuilder() {
@@ -342,13 +378,13 @@ public class Main {
                     .type(JsonValue.from("function"))
                     .function(FunctionDefinition.builder()
                             .name("LSP")
-                            .description("Returns the file, line, and character where a symbol is defined.")
+                            .description("Find where a symbol is defined (goToDefinition) or everywhere it is referenced (findReferences). Point at the symbol with filePath and 1-based line and character.")
                             .parameters(FunctionParameters.builder()
                                     .putAdditionalProperty("type", JsonValue.from("object"))
                                     .putAdditionalProperty("properties", JsonValue.from(Map.of(
                                             "operation", Map.of(
                                                     "type", "string",
-                                                    "enum", List.of("goToDefinition")),
+                                                    "enum", List.of("goToDefinition", "findReferences")),
                                             "filePath", Map.of(
                                                     "type", "string",
                                                     "description", "Absolute path, or a path relative to the agent's current working directory."),
