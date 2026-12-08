@@ -5,6 +5,7 @@ import com.openai.models.chat.completions.ChatCompletionCreateParams;
 import com.openai.models.chat.completions.ChatCompletionToolMessageParam;
 
 import com.openai.core.JsonValue;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.openai.models.FunctionDefinition;
 import com.openai.models.chat.completions.ChatCompletionTool;
 import com.openai.models.FunctionParameters;
@@ -17,6 +18,7 @@ import java.nio.file.Path;
 
 public class Main {
     static LSPClient lsp = null;
+    static JsonNode lspConfig = null;
     public static void main(String[] args) throws Exception {
         if (args.length < 2 || !"-p".equals(args[0])) {
             System.err.println("Usage: program -p <prompt>");
@@ -43,7 +45,7 @@ public class Main {
         if(System.getenv("CODECRAFTERS_LSP_URL") != null) {
             lsp = new LSPClient();
             String config = lsp.call("configuration", "{}");
-            System.err.println("config: " + config);
+            lspConfig = new ObjectMapper().readTree(config);
             System.err.println("LSP client connected");
         }
 
