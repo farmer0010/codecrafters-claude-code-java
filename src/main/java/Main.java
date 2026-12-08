@@ -39,8 +39,9 @@ public class Main {
                 .baseUrl(baseUrl)
                 .build();
 
-        LSPClient lsp = LSPClient.fromEnvironment();
-        if (lsp != null) {
+        LSPClient lsp = null;
+        if(System.getenv("CODECRAFTERS_LSP_URL") != null) {
+            lsp = new LSPClient();
             System.err.println("LSP client connected");
         }
 
