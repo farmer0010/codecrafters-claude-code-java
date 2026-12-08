@@ -39,6 +39,11 @@ public class Main {
                 .baseUrl(baseUrl)
                 .build();
 
+        LSPClient lsp = LSPClient.fromEnvironment();
+        if(lsp != null) {
+            System.err.println("LSP client connected");
+        }
+
         ChatCompletionCreateParams.Builder paramsBuilder = newBuilder();
 
 
