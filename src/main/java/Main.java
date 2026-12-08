@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 public class Main {
+    static LSPClient lsp = null;
     public static void main(String[] args) throws Exception {
         if (args.length < 2 || !"-p".equals(args[0])) {
             System.err.println("Usage: program -p <prompt>");
@@ -208,8 +209,9 @@ public class Main {
                             result = header + body;
                         }
                     }
-                }
-                else{
+                } else if (name.equals("LSP")) {
+                    result = "LSP is not implemented yet";
+                } else{
                     result = "unknown tool: " + name;
                 }
 
@@ -281,6 +283,34 @@ public class Main {
                                 .build())
                         .build())
                 .build());
+        if (lsp != null) {                                                       // (1)
+            b.addTool(ChatCompletionTool.builder()
+                    .type(JsonValue.from("function"))
+                    .function(FunctionDefinition.builder()
+                            .name("LSP")
+                            .description("Returns the file, line, and character where a symbol is defined.")
+                            .parameters(FunctionParameters.builder()
+                                    .putAdditionalProperty("type", JsonValue.from("object"))
+                                    .putAdditionalProperty("properties", JsonValue.from(Map.of(
+                                            "operation", Map.of(
+                                                    "type", "string",
+                                                    "enum", List.of("goToDefinition")),         // (2)
+                                            "filePath", Map.of(
+                                                    "type", "string",
+                                                    "description", "Absolute path, or a path relative to the agent's current working directory."),
+                                            "line", Map.of(
+                                                    "type", "integer",                          // (3)
+                                                    "minimum", 1,
+                                                    "description", "1-based line number of the symbol."),
+                                            "character", Map.of(
+                                                    "type", "integer",
+                                                    "minimum", 1,
+                                                    "description", "1-based character offset in UTF-16 code units (same as character count for ASCII)."))))
+                                    .putAdditionalProperty("required", JsonValue.from(List.of("operation", "filePath", "line", "character")))
+                                    .build())
+                            .build())
+                    .build());
+        }
         return b;
     }
 }
