@@ -42,7 +42,7 @@ public class Main {
         LSPClient lsp = null;
         if(System.getenv("CODECRAFTERS_LSP_URL") != null) {
             lsp = new LSPClient();
-            lsp.call("configuration", "{}")
+            lsp.call("configuration", "{}");
             System.err.println("LSP client connected");
         }
 
