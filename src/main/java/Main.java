@@ -59,7 +59,7 @@ public class Main {
             System.err.println("LSP client connected");
         }
 
-        ChatCompletionCreateParams.Builder paramsBuilder = newBuilder();
+        ChatCompletionCreateParams.Builder paramsBuilder = newBuilder(true);
 
         StringBuilder skills = new StringBuilder();
         Path skillsDir = Path.of(".claude/skills");
@@ -208,7 +208,7 @@ public class Main {
                         }
 
                         if (fork) {
-                            ChatCompletionCreateParams.Builder sub = newBuilder();
+                            ChatCompletionCreateParams.Builder sub = newBuilder(false);
                             sub.addUserMessage(header + body);
                             String subAnswer = runAgent(client, sub);
                             result = "Skill " + skillName + " ran in a separate context and returned: " + subAnswer;
@@ -316,7 +316,7 @@ public class Main {
         return "Defined in " + relPath(def.get("uri").asText()) + ":" + defLine + ":" + defChar;
     }
 
-    static ChatCompletionCreateParams.Builder newBuilder() {
+    static ChatCompletionCreateParams.Builder newBuilder(boolean withSkill) {
         ChatCompletionCreateParams.Builder b = ChatCompletionCreateParams.builder()
                 .model("anthropic/claude-haiku-4.5");
         b.addTool(ChatCompletionTool.builder()
@@ -359,20 +359,22 @@ public class Main {
                                 .build())
                         .build())
                 .build());
-        b.addTool(ChatCompletionTool.builder()
-                .type(JsonValue.from("function"))
-                .function(FunctionDefinition.builder()
-                        .name("Skill")
-                        .description("Load a skill's instructions into the conversation")
-                        .parameters(FunctionParameters.builder()
-                                .putAdditionalProperty("type", JsonValue.from("object"))
-                                .putAdditionalProperty("properties", JsonValue.from(Map.of(
-                                        "name", Map.of("type", "string", "description", "The name of the skill to use"),
-                                        "args", Map.of("type", "string", "description", "Optional arguments for the skill"))))
-                                .putAdditionalProperty("required", JsonValue.from(List.of("name")))
-                                .build())
-                        .build())
-                .build());
+        if (withSkill) {
+            b.addTool(ChatCompletionTool.builder()
+                    .type(JsonValue.from("function"))
+                    .function(FunctionDefinition.builder()
+                            .name("Skill")
+                            .description("Load a skill's instructions into the conversation")
+                            .parameters(FunctionParameters.builder()
+                                    .putAdditionalProperty("type", JsonValue.from("object"))
+                                    .putAdditionalProperty("properties", JsonValue.from(Map.of(
+                                            "name", Map.of("type", "string", "description", "The name of the skill to use"),
+                                            "args", Map.of("type", "string", "description", "Optional arguments for the skill"))))
+                                    .putAdditionalProperty("required", JsonValue.from(List.of("name")))
+                                    .build())
+                            .build())
+                    .build());
+        }
         if (lsp != null) {
             b.addTool(ChatCompletionTool.builder()
                     .type(JsonValue.from("function"))
