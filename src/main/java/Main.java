@@ -242,7 +242,7 @@ public class Main {
         Path absPath = Path.of(filePath).toAbsolutePath().normalize();
         String uri = absPath.toUri().toString();
 
-        if(openedUris.contains(uri)){
+        if(!openedUris.contains(uri)){
             String fileName = absPath.getFileName().toString();
             String ext =  fileName.substring(fileName.lastIndexOf('.'));
             String languageId = lspConfig.get("extensionToLanguage").get(ext).asText();
