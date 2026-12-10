@@ -16,10 +16,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.HashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -158,74 +158,75 @@ public class Main {
             paramsBuilder.addMessage(message);
 
             if (message.toolCalls().isPresent()) {
-                var toolCall = message.toolCalls().get().get(0);
-                String name = toolCall.function().name();
-                String arguments = toolCall.function().arguments();
-                JsonNode node = new ObjectMapper().readTree(arguments);
+                for (var toolCall : message.toolCalls().get()) {
+                    String name = toolCall.function().name();
+                    String arguments = toolCall.function().arguments();
+                    JsonNode node = new ObjectMapper().readTree(arguments);
 
-                String result;
-                if (name.equals("Read")) {
-                    result = Files.readString(Path.of(node.get("file_path").asText()));
-                } else if (name.equals("Write")) {
-                    Path path = Path.of(node.get("file_path").asText());
-                    Files.writeString(path, node.get("content").asText());
-                    syncAfterWrite(path.toAbsolutePath().normalize());
-                    result = "Wrote to " + path;
-                } else if (name.equals("Bash")) {
-                    ProcessBuilder pb = new ProcessBuilder("bash", "-c", node.get("command").asText());
-                    pb.redirectErrorStream(true);
-                    Process process = pb.start();
-                    String output = new String(process.getInputStream().readAllBytes());
-                    int exitCode = process.waitFor();
-                    result = output + "exit code = " + exitCode;
-                } else if (name.equals("Skill")) {
-                    String skillName = node.get("name").asText();
-                    Path skillFile = Path.of(".claude/skills", skillName, "SKILL.md");
-                    if (!Files.exists(skillFile)) {
-                        result = "unknown skill: " + skillName;
-                    } else {
-                        List<String> lines = Files.readAllLines(skillFile);
-                        int dashCount = 0;
-                        int bodyStart = 0;
-                        for (int j = 0; j < lines.size(); j++) {
-                            if (lines.get(j).trim().equals("---")) {
-                                dashCount++;
-                                if (dashCount == 2) {
-                                    bodyStart = j + 1;
-                                    break;
+                    String result;
+                    if (name.equals("Read")) {
+                        result = Files.readString(Path.of(node.get("file_path").asText()));
+                    } else if (name.equals("Write")) {
+                        Path path = Path.of(node.get("file_path").asText());
+                        Files.writeString(path, node.get("content").asText());
+                        syncAfterWrite(path.toAbsolutePath().normalize());
+                        result = "Wrote to " + path;
+                    } else if (name.equals("Bash")) {
+                        ProcessBuilder pb = new ProcessBuilder("bash", "-c", node.get("command").asText());
+                        pb.redirectErrorStream(true);
+                        Process process = pb.start();
+                        String output = new String(process.getInputStream().readAllBytes());
+                        int exitCode = process.waitFor();
+                        result = output + "exit code = " + exitCode;
+                    } else if (name.equals("Skill")) {
+                        String skillName = node.get("name").asText();
+                        Path skillFile = Path.of(".claude/skills", skillName, "SKILL.md");
+                        if (!Files.exists(skillFile)) {
+                            result = "unknown skill: " + skillName;
+                        } else {
+                            List<String> lines = Files.readAllLines(skillFile);
+                            int dashCount = 0;
+                            int bodyStart = 0;
+                            for (int j = 0; j < lines.size(); j++) {
+                                if (lines.get(j).trim().equals("---")) {
+                                    dashCount++;
+                                    if (dashCount == 2) {
+                                        bodyStart = j + 1;
+                                        break;
+                                    }
                                 }
                             }
-                        }
-                        String body = String.join("\n", lines.subList(bodyStart, lines.size())).trim();
-                        String header = "Skill: " + skillName + " (located at .claude/skills/" + skillName + ")\n"
-                                + "Paths in the instructions below are relative to that folder.\n\n";
+                            String body = String.join("\n", lines.subList(bodyStart, lines.size())).trim();
+                            String header = "Skill: " + skillName + " (located at .claude/skills/" + skillName + ")\n"
+                                    + "Paths in the instructions below are relative to that folder.\n\n";
 
-                        boolean fork = false;
-                        for (String line : lines.subList(0, bodyStart)) {
-                            if (line.trim().equals("context: fork")) {
-                                fork = true;
+                            boolean fork = false;
+                            for (String line : lines.subList(0, bodyStart)) {
+                                if (line.trim().equals("context: fork")) {
+                                    fork = true;
+                                }
+                            }
+
+                            if (fork) {
+                                ChatCompletionCreateParams.Builder sub = newBuilder(false);
+                                sub.addUserMessage(header + body);
+                                String subAnswer = runAgent(client, sub);
+                                result = "Skill " + skillName + " ran in a separate context and returned: " + subAnswer;
+                            } else {
+                                result = header + body;
                             }
                         }
-
-                        if (fork) {
-                            ChatCompletionCreateParams.Builder sub = newBuilder(false);
-                            sub.addUserMessage(header + body);
-                            String subAnswer = runAgent(client, sub);
-                            result = "Skill " + skillName + " ran in a separate context and returned: " + subAnswer;
-                        } else {
-                            result = header + body;
-                        }
+                    } else if (name.equals("LSP")) {
+                        result = lspTool(node);
+                    } else {
+                        result = "unknown tool: " + name;
                     }
-                } else if (name.equals("LSP")) {
-                    result = lspTool(node);
-                } else {
-                    result = "unknown tool: " + name;
-                }
 
-                paramsBuilder.addMessage(ChatCompletionToolMessageParam.builder()
-                        .toolCallId(toolCall.id())
-                        .content(result)
-                        .build());
+                    paramsBuilder.addMessage(ChatCompletionToolMessageParam.builder()
+                            .toolCallId(toolCall.id())
+                            .content(result)
+                            .build());
+                }
             } else {
                 return message.content().orElse("");
             }
@@ -245,18 +246,18 @@ public class Main {
 
     static String openDocument(Path absPath) throws Exception {
         String uri = absPath.toUri().toString();
-        if (!docVersions.containsKey(uri)) {                       // openedUris.contains → docVersions.containsKey
+        if (!docVersions.containsKey(uri)) {
             ObjectMapper mapper = new ObjectMapper();
             var open = mapper.createObjectNode();
             open.put("method", "textDocument/didOpen");
             var doc = open.putObject("params").putObject("textDocument");
             doc.put("uri", uri);
-            doc.put("languageId", languageIdFor(absPath));         // 위 메서드로 대체
+            doc.put("languageId", languageIdFor(absPath));
             doc.put("version", 1);
             doc.put("text", Files.readString(absPath));
 
             lsp.call("notify", mapper.writeValueAsString(open));
-            docVersions.put(uri, 1);                               // openedUris.add → 버전 1 기록
+            docVersions.put(uri, 1);
         }
         return uri;
     }
