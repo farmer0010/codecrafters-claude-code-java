@@ -20,6 +20,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -27,6 +29,8 @@ public class Main {
     static LSPClient lsp = null;
     static JsonNode lspConfig = null;
     static Map<String, Integer> docVersions = new HashMap<>();
+    static int notifCursor = 0;
+    static Map<String, Set<String>> shownDiagnostics = new HashMap<>();
 
     public static void main(String[] args) throws Exception {
         if (args.length < 2 || !"-p".equals(args[0])) {
@@ -59,6 +63,12 @@ public class Main {
         }
 
         ChatCompletionCreateParams.Builder paramsBuilder = newBuilder(true);
+        if (lsp != null) {
+            paramsBuilder.addSystemMessage(
+                    "Tool results may end with a <new-diagnostics> block from the language server. "
+                            + "These are problems in the current code, including files you did not edit. "
+                            + "Fix them with Write before finishing.");
+        }
 
         StringBuilder skills = new StringBuilder();
         Path skillsDir = Path.of(".claude/skills");
@@ -146,7 +156,7 @@ public class Main {
     }
 
     static String runAgent(OpenAIClient client, ChatCompletionCreateParams.Builder paramsBuilder) throws Exception {
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < 30; i++) {
             ChatCompletion response = client.chat().completions().create(paramsBuilder.build());
 
             if (response.choices().isEmpty()) {
@@ -158,7 +168,9 @@ public class Main {
             paramsBuilder.addMessage(message);
 
             if (message.toolCalls().isPresent()) {
-                for (var toolCall : message.toolCalls().get()) {
+                var calls = message.toolCalls().get();
+                for (int t = 0; t < calls.size(); t++) {
+                    var toolCall = calls.get(t);
                     String name = toolCall.function().name();
                     String arguments = toolCall.function().arguments();
                     JsonNode node = new ObjectMapper().readTree(arguments);
@@ -222,6 +234,10 @@ public class Main {
                         result = "unknown tool: " + name;
                     }
 
+                    if (t == calls.size() - 1) {
+                        result += collectDiagnostics();
+                    }
+
                     paramsBuilder.addMessage(ChatCompletionToolMessageParam.builder()
                             .toolCallId(toolCall.id())
                             .content(result)
@@ -283,6 +299,67 @@ public class Main {
 
         lsp.call("notify", mapper.writeValueAsString(change));
         docVersions.put(uri, next);
+    }
+
+    static String collectDiagnostics() throws Exception {
+        if(lsp == null) {
+            return "";
+        }
+
+        ObjectMapper mapper = new ObjectMapper();
+        var q = mapper.createObjectNode();
+
+        q.put("after", notifCursor);
+        q.put("timeoutMs", 0);
+        JsonNode resp = mapper.readTree(lsp.call("notifications", mapper.writeValueAsString(q)));
+        System.err.println("notifications: " + resp);
+        notifCursor = resp.get("cursor").asInt();
+
+        Map<String, List<String>> fresh = new LinkedHashMap<>();
+        for(JsonNode n : resp.get("notifications")){
+            if (!n.get("method").asText().equals("textDocument/publishDiagnostics")){
+                continue;
+            }
+
+            JsonNode params = n.get("params");
+            String uri = params.get("uri").asText();
+            JsonNode ver = params.get("version");
+
+            if(ver !=  null && !ver.isNull()){
+                Integer current = docVersions.get(uri);
+                if(current == null || current != ver.asInt()){
+                    continue;
+                }
+            }
+
+            Set<String> previous = shownDiagnostics.getOrDefault(uri, new HashSet<>());
+            Set<String> now = new HashSet<>();
+
+            for (JsonNode d : params.get("diagnostics")) {
+                int l = d.get("range").get("start").get("line").asInt() + 1;
+                int c = d.get("range").get("start").get("character").asInt() + 1;
+                String line = "[Line " + l + ":" + c + "] " + d.get("message").asText();
+                now.add(line);
+                if (!previous.contains(line)) {                                        // (4)
+                    fresh.computeIfAbsent(relPath(uri), k -> new ArrayList<>()).add(line);
+                }
+            }
+            shownDiagnostics.put(uri, now);
+        }
+
+        if(fresh.isEmpty()){
+            return "";
+        }
+
+        StringBuilder sb = new StringBuilder("\n\n<new-diagnostics>The following new diagnostic issues were detected:\n");
+        for (var e : fresh.entrySet()) {
+            sb.append("\n").append(e.getKey()).append(":\n");
+            for (String line : e.getValue()) {
+                sb.append("  ").append(line).append("\n");
+            }
+        }
+        sb.append("</new-diagnostics>");
+        return sb.toString();
     }
 
     static String relPath(String uri) {
