@@ -16,18 +16,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.HashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class Main {
     static LSPClient lsp = null;
     static JsonNode lspConfig = null;
-    static Set<String> openedUris = new HashSet<>();
+    static Map<String, Integer> docVersions = new HashMap<>();
 
     public static void main(String[] args) throws Exception {
         if (args.length < 2 || !"-p".equals(args[0])) {
@@ -170,6 +169,7 @@ public class Main {
                 } else if (name.equals("Write")) {
                     Path path = Path.of(node.get("file_path").asText());
                     Files.writeString(path, node.get("content").asText());
+                    syncAfterWrite(path.toAbsolutePath().normalize());
                     result = "Wrote to " + path;
                 } else if (name.equals("Bash")) {
                     ProcessBuilder pb = new ProcessBuilder("bash", "-c", node.get("command").asText());
@@ -233,26 +233,55 @@ public class Main {
         return "";
     }
 
+    static String languageIdFor(Path absPath) {
+        String fileName = absPath.getFileName().toString();
+        int dot = fileName.lastIndexOf('.');
+        if (dot < 0) {
+            return null;
+        }
+        JsonNode lang = lspConfig.get("extensionToLanguage").get(fileName.substring(dot));
+        return lang == null ? null : lang.asText();
+    }
+
     static String openDocument(Path absPath) throws Exception {
         String uri = absPath.toUri().toString();
-        if (!openedUris.contains(uri)) {
+        if (!docVersions.containsKey(uri)) {                       // openedUris.contains → docVersions.containsKey
             ObjectMapper mapper = new ObjectMapper();
-            String fileName = absPath.getFileName().toString();
-            String ext = fileName.substring(fileName.lastIndexOf('.'));
-            String languageId = lspConfig.get("extensionToLanguage").get(ext).asText();
-
             var open = mapper.createObjectNode();
             open.put("method", "textDocument/didOpen");
             var doc = open.putObject("params").putObject("textDocument");
             doc.put("uri", uri);
-            doc.put("languageId", languageId);
+            doc.put("languageId", languageIdFor(absPath));         // 위 메서드로 대체
             doc.put("version", 1);
             doc.put("text", Files.readString(absPath));
 
             lsp.call("notify", mapper.writeValueAsString(open));
-            openedUris.add(uri);
+            docVersions.put(uri, 1);                               // openedUris.add → 버전 1 기록
         }
         return uri;
+    }
+
+    static void syncAfterWrite(Path absPath) throws Exception {
+        if (lsp == null || languageIdFor(absPath) == null) {
+            return;
+        }
+        String uri = absPath.toUri().toString();
+        if (!docVersions.containsKey(uri)) {
+            openDocument(absPath);
+            return;
+        }
+        int next = docVersions.get(uri) + 1;
+        ObjectMapper mapper = new ObjectMapper();
+        var change = mapper.createObjectNode();
+        change.put("method", "textDocument/didChange");
+        var params = change.putObject("params");
+        var doc = params.putObject("textDocument");
+        doc.put("uri", uri);
+        doc.put("version", next);
+        params.putArray("contentChanges").addObject().put("text", Files.readString(absPath));
+
+        lsp.call("notify", mapper.writeValueAsString(change));
+        docVersions.put(uri, next);
     }
 
     static String relPath(String uri) {
@@ -336,7 +365,7 @@ public class Main {
                 .type(JsonValue.from("function"))
                 .function(FunctionDefinition.builder()
                         .name("Write")
-                        .description("Write content to a file")
+                        .description("Write content to a file. Use this for every file edit.")
                         .parameters(FunctionParameters.builder()
                                 .putAdditionalProperty("type", JsonValue.from("object"))
                                 .putAdditionalProperty("properties", JsonValue.from(Map.of(
